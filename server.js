@@ -10,12 +10,20 @@ const gemini = process.env.GEMINI_API_KEY
   ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
   : null;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-const GEMINI_THINKING_LEVEL = process.env.GEMINI_THINKING_LEVEL || 'LOW';
-const GEMINI_ATTEMPT_TIMEOUT_MS = 12000;
+// Macro estimates need no reasoning: hidden thinking tokens were most of each request's time.
+const GEMINI_THINKING_LEVEL = process.env.GEMINI_THINKING_LEVEL || 'MINIMAL';
+const GEMINI_ATTEMPT_TIMEOUT_MS = 20000;
 const GEMINI_MAX_ATTEMPTS = 2;
+// Caps the reply (thinking included) so a rambling answer stops early instead of hitting the timeout.
+const GEMINI_MAX_OUTPUT_TOKENS = 2048;
 
+function isTimeout(err) {
+  return !err.status && (err.name === 'AbortError' || /abort|time ?out|timed out/i.test(err.message || ''));
+}
+
+// Only fast server-side failures are worth a retry; retrying a timeout would double the wait.
 function isRetryable(err) {
-  return !err.status || [500, 503, 504].includes(err.status);
+  return [500, 503].includes(err.status);
 }
 
 async function generateNutrition(systemInstruction, contents, responseJsonSchema) {
@@ -32,7 +40,7 @@ async function generateNutrition(systemInstruction, contents, responseJsonSchema
           responseMimeType: 'application/json',
           responseJsonSchema,
           thinkingConfig,
-          maxOutputTokens: 4096,
+          maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
           httpOptions: { timeout: GEMINI_ATTEMPT_TIMEOUT_MS, retryOptions: { attempts: 1 } },
         },
       });
@@ -40,8 +48,9 @@ async function generateNutrition(systemInstruction, contents, responseJsonSchema
       return JSON.parse(response.text);
     } catch (err) {
       lastErr = err;
+      // Model rejects this thinking level: step down to LOW, then to the model default, and retry at once.
       if (err.status === 400 && thinkingConfig && /thinking/i.test(err.message)) {
-        thinkingConfig = undefined;
+        thinkingConfig = thinkingConfig.thinkingLevel === 'LOW' ? undefined : { thinkingLevel: 'LOW' };
         attempt--;
         continue;
       }
@@ -57,7 +66,10 @@ function aiErrorResponse(res, err, fallbackMessage) {
   if (err.status === 429) {
     return res.status(429).json({ error: 'The AI quota is used up for now — try again in a bit.' });
   }
-  if (err.status === 503 || err.status === 504 || !err.status) {
+  if (err.status === 504 || isTimeout(err)) {
+    return res.status(504).json({ error: 'The AI took too long to respond — try again, or shorten the description.' });
+  }
+  if (err.status === 503 || !err.status) {
     return res.status(503).json({ error: 'The AI service is busy right now — try again in a moment.' });
   }
   return res.status(500).json({ error: fallbackMessage });
@@ -76,9 +88,9 @@ const ESTIMATE_SCHEMA = {
   type: 'object',
   properties: {
     error: { type: 'string', enum: ['not_food'] },
-    portion: { type: 'string' },
-    amount_g: { type: 'number' },
-    assumptions: { type: 'string' },
+    portion: { type: 'string', description: 'The full portion in a few words, e.g. "1 large pepperoni pizza (8 slices)"' },
+    amount_g: { type: 'number', description: 'Total edible weight in grams' },
+    assumptions: { type: 'string', description: 'One short sentence on size or recipe assumptions' },
     ...MACRO_PROPS,
   },
 };
@@ -91,7 +103,11 @@ const ANALYZE_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { name: { type: 'string' }, qty: { type: 'number' }, ...MACRO_PROPS },
+        properties: {
+          name: { type: 'string', description: 'Short item name, e.g. "Chicken burrito bowl"' },
+          qty: { type: 'number' },
+          ...MACRO_PROPS,
+        },
         required: ['name', 'qty', ...MACRO_KEYS],
       },
     },
@@ -484,10 +500,8 @@ const db = initDb();
     try {
       const json = await generateNutrition(FOOD_SYSTEM_PROMPT, `Estimate nutrition for the FULL portion described by the user: "${name}".
 Honor whole versus slice, size, counts, weights, brand, and toppings. A whole large pizza means the entire pizza, not one slice or 100g. If no portion is specified, choose one typical serving and state it.
-Return ONLY JSON:
-{"portion": "brief description of the full portion", "amount_g": number, "assumptions": "portion and recipe assumptions", "calories": number, "protein": number, "carbs": number, "fat": number, "fiber": number}
-All nutrients are TOTALS for that full portion. amount_g is the estimated total edible weight in grams. All numbers must be finite and nonnegative, and weight must be positive.
-For branded food with unspecified crust, size or regional recipe, state your assumptions explicitly. Do not claim verified restaurant nutrition or exact accuracy. Include all toppings. Misspellings and casual phrasing are fine. Only if clearly not food, return {"error":"not_food"}.`, ESTIMATE_SCHEMA);
+calories/protein/carbs/fat/fiber are TOTALS for that full portion, including all toppings. All numbers are nonnegative and amount_g is positive.
+Keep portion and assumptions brief. Answer quickly with your best estimate. Only if clearly not food, return {"error":"not_food"}.`, ESTIMATE_SCHEMA);
       if (json.error === 'not_food') return res.status(400).json({ error: 'That doesn\'t look like a food or drink. Please enter a food name.' });
       if (!Number.isFinite(json.amount_g) || json.amount_g <= 0 || json.amount_g > 10000 ||
           typeof json.portion !== 'string' || !json.portion.trim() || json.portion.length > 300 ||
@@ -499,7 +513,7 @@ For branded food with unspecified crust, size or regional recipe, state your ass
       }
       res.json(json);
     } catch (err) {
-      console.error('AI estimate failed', { status: err.status || 500, message: err.message });
+      console.error('AI estimate failed', { status: err.status ?? 'none', name: err.name, message: err.message });
       aiErrorResponse(res, err, 'Failed to estimate macros');
     }
   });
@@ -515,6 +529,7 @@ Estimate the macronutrients for each distinct food item.
 The description may be casual, misspelled, or a restaurant order (e.g. a Chipotle or Qdoba bowl with listed ingredients). Interpret it charitably and use that restaurant's typical portions.
 If the same food appears multiple times (e.g. "3 McChickens"), list it ONCE with qty set to the count.
 calories/protein/carbs/fat/fiber are per ONE unit of that item (not the total qty, not per 100g). qty defaults to 1.
+Use short item names. Answer quickly with your best estimate.
 Only if the description clearly is not food or drink, return {"error":"not_food"}.`, ANALYZE_SCHEMA);
       if (json.error === 'not_food') return res.status(400).json({ error: 'That doesn\'t look like a meal description. Please describe what you ate.' });
       const items = Array.isArray(json.items) ? json.items : [];
@@ -528,7 +543,7 @@ Only if the description clearly is not food or drink, return {"error":"not_food"
         [key, items.reduce((sum, item) => sum + item[key] * item.qty, 0)]));
       res.json({ items, total });
     } catch (err) {
-      console.error('AI meal analysis failed', { status: err.status || 500, message: err.message });
+      console.error('AI meal analysis failed', { status: err.status ?? 'none', name: err.name, message: err.message });
       aiErrorResponse(res, err, 'Failed to analyze meal');
     }
   });
