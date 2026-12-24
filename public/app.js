@@ -10,14 +10,14 @@ const App = (() => {
   let pendingTheme    = null;
 
   // ── Auth ───────────────────────────────────────────────────────────────────
-  const token = () => sessionStorage.getItem('mecros_token');
+  const token = () => localStorage.getItem('mecros_token');
 
   function logout() {
     fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token() } })
       .finally(() => {
-        sessionStorage.removeItem('mecros_token');
-        sessionStorage.removeItem('mecros_username');
-        sessionStorage.removeItem('mecros_has_profile');
+        localStorage.removeItem('mecros_token');
+        localStorage.removeItem('mecros_username');
+        localStorage.removeItem('mecros_has_profile');
         window.location.href = '/login.html';
       });
   }
@@ -1199,7 +1199,7 @@ async function loadMeals() {
     // Redirect to login if no token (synchronous — no flash)
     if (!token()) { location.replace('/login.html'); return; }
 
-    const cachedUsername = sessionStorage.getItem('mecros_username');
+    const cachedUsername = localStorage.getItem('mecros_username');
 
     // Validate token server-side. On 401, api() redirects to login and returns undefined.
     const profile = await get('/api/profile');
