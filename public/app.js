@@ -30,7 +30,13 @@ const App = (() => {
     };
     if (body !== undefined) opts.body = JSON.stringify(body);
     const res = await fetch(path, opts);
-    if (res.status === 401) { window.location.href = '/login.html'; return; }
+    if (res.status === 401) {
+      localStorage.removeItem('mecros_token');
+      localStorage.removeItem('mecros_username');
+      localStorage.removeItem('mecros_has_profile');
+      window.location.href = '/login.html';
+      return;
+    }
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   }

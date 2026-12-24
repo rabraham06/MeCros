@@ -202,6 +202,10 @@ const db = initDb();
     next();
   }
 
+  const ownsWorkout = (id, userId) => !!db.prepare('SELECT 1 FROM workouts WHERE id=? AND user_id=?').get(id, userId);
+  const ownsMeal    = (id, userId) => !!db.prepare('SELECT 1 FROM meals WHERE id=? AND user_id=?').get(id, userId);
+  const notFound    = res => res.status(404).json({ error: 'Not found' });
+
   // ── Auth routes (public — no token required) ──────────────────────────────
   app.post('/api/auth/register', (req, res) => {
     const { username, password } = req.body;
@@ -390,12 +394,16 @@ const db = initDb();
 
   app.delete('/api/workouts/:id', (req, res) => {
     const workoutId = req.params.id;
-    db.prepare('DELETE FROM workout_sets WHERE workout_id=?').run(workoutId);
-    db.prepare('DELETE FROM workouts WHERE id=? AND user_id=?').run(workoutId, req.userId);
+    if (!ownsWorkout(workoutId, req.userId)) return notFound(res);
+    db.transaction(() => {
+      db.prepare('DELETE FROM workout_sets WHERE workout_id=?').run(workoutId);
+      db.prepare('DELETE FROM workouts WHERE id=? AND user_id=?').run(workoutId, req.userId);
+    })();
     res.json({ ok: true });
   });
 
   app.get('/api/workouts/:id/sets', (req, res) => {
+    if (!ownsWorkout(req.params.id, req.userId)) return notFound(res);
     res.json(db.prepare(`
       SELECT ws.*, e.name as exercise_name, e.muscle_group, e.category
       FROM workout_sets ws
@@ -414,6 +422,9 @@ const db = initDb();
     if (reps !== null && reps !== undefined && !isInt(reps, 1, 9999)) return bad(res, 'reps must be a positive integer up to 9999');
     if (weight_kg !== null && weight_kg !== undefined && !isNum(weight_kg, 0, 2000)) return bad(res, 'weight_kg must be 0–2000');
     if (duration_sec !== null && duration_sec !== undefined && !isInt(duration_sec, 0, 86400)) return bad(res, 'duration_sec must be 0–86400');
+    if (!ownsWorkout(wid, req.userId)) return notFound(res);
+    const exerciseOk = db.prepare('SELECT 1 FROM exercises WHERE id=? AND (user_id IS NULL OR user_id=?)').get(exercise_id, req.userId);
+    if (!exerciseOk) return bad(res, 'Unknown exercise');
     const r = db.prepare(
       'INSERT INTO workout_sets (workout_id, exercise_id, set_number, reps, weight_kg, duration_sec, notes) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).run(wid, exercise_id, set_number, reps || null, weight_kg ?? null, duration_sec || null, (notes || '').slice(0, 300));
@@ -435,7 +446,10 @@ const db = initDb();
   });
 
   app.delete('/api/sets/:id', (req, res) => {
-    db.prepare('DELETE FROM workout_sets WHERE id=?').run(req.params.id);
+    const r = db.prepare(
+      'DELETE FROM workout_sets WHERE id=? AND workout_id IN (SELECT id FROM workouts WHERE user_id=?)'
+    ).run(req.params.id, req.userId);
+    if (!r.changes) return notFound(res);
     res.json({ ok: true });
   });
 
@@ -625,8 +639,11 @@ const meals = db.prepare(
   });
 
   app.delete('/api/meals/:id', (req, res) => {
-    db.prepare('DELETE FROM meal_foods WHERE meal_id=?').run(req.params.id);
-    db.prepare('DELETE FROM meals WHERE id=? AND user_id=?').run(req.params.id, req.userId);
+    if (!ownsMeal(req.params.id, req.userId)) return notFound(res);
+    db.transaction(() => {
+      db.prepare('DELETE FROM meal_foods WHERE meal_id=?').run(req.params.id);
+      db.prepare('DELETE FROM meals WHERE id=? AND user_id=?').run(req.params.id, req.userId);
+    })();
     res.json({ ok: true });
   });
 
@@ -637,6 +654,7 @@ const meals = db.prepare(
     if (!isInt(food_id, 1, 1e9)) return bad(res, 'Invalid food_id');
     if (!isNum(amount_g, 0.1, 5000)) return bad(res, 'Amount must be between 0.1 and 5000');
     if (!isInt(qty, 1, 99)) return bad(res, 'Quantity must be an integer 1–99');
+    if (!ownsMeal(mid, req.userId)) return notFound(res);
     const existing = db.prepare(
       'SELECT * FROM meal_foods WHERE meal_id=? AND food_id=?'
     ).get(mid, food_id);
@@ -654,27 +672,34 @@ const meals = db.prepare(
   });
 
   app.delete('/api/mealfoods/:id', (req, res) => {
-    db.prepare('DELETE FROM meal_foods WHERE id=?').run(req.params.id);
+    const r = db.prepare(
+      'DELETE FROM meal_foods WHERE id=? AND meal_id IN (SELECT id FROM meals WHERE user_id=?)'
+    ).run(req.params.id, req.userId);
+    if (!r.changes) return notFound(res);
     res.json({ ok: true });
   });
 
   app.delete('/api/meals/:mealId/foods/:foodId', (req, res) => {
+    if (!ownsMeal(req.params.mealId, req.userId)) return notFound(res);
     db.prepare('DELETE FROM meal_foods WHERE meal_id=? AND food_id=?').run(req.params.mealId, req.params.foodId);
     res.json({ ok: true });
   });
 
   app.post('/api/meals/:mealId/foods/:foodId/decrement', (req, res) => {
     const { mealId, foodId } = req.params;
-    const rows = db.prepare('SELECT * FROM meal_foods WHERE meal_id=? AND food_id=?').all(mealId, foodId);
-    if (!rows.length) return res.json({ ok: true });
-    const totalQty   = rows.reduce((s, r) => s + (r.qty || 1), 0);
-    const totalAmt   = rows.reduce((s, r) => s + r.amount_g, 0);
-    const servingG   = Math.round(totalAmt / totalQty);
-    db.prepare('DELETE FROM meal_foods WHERE meal_id=? AND food_id=?').run(mealId, foodId);
-    if (totalQty > 1) {
-      db.prepare('INSERT INTO meal_foods (meal_id, food_id, amount_g, qty) VALUES (?, ?, ?, ?)')
-        .run(mealId, foodId, servingG * (totalQty - 1), totalQty - 1);
-    }
+    if (!ownsMeal(mealId, req.userId)) return notFound(res);
+    db.transaction(() => {
+      const rows = db.prepare('SELECT * FROM meal_foods WHERE meal_id=? AND food_id=?').all(mealId, foodId);
+      if (!rows.length) return;
+      const totalQty   = rows.reduce((s, r) => s + (r.qty || 1), 0);
+      const totalAmt   = rows.reduce((s, r) => s + r.amount_g, 0);
+      const servingG   = Math.round(totalAmt / totalQty);
+      db.prepare('DELETE FROM meal_foods WHERE meal_id=? AND food_id=?').run(mealId, foodId);
+      if (totalQty > 1) {
+        db.prepare('INSERT INTO meal_foods (meal_id, food_id, amount_g, qty) VALUES (?, ?, ?, ?)')
+          .run(mealId, foodId, servingG * (totalQty - 1), totalQty - 1);
+      }
+    })();
     res.json({ ok: true });
   });
 
