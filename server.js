@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { GoogleGenAI } = require('@google/genai');
@@ -116,6 +117,21 @@ const ANALYZE_SCHEMA = {
 
 const app = express();
 app.use(express.json());
+
+// Cloudflare can override our Cache-Control and keep old JS/CSS in browsers for hours.
+// Pages are never cached, so a per-deploy ?v= on their asset URLs forces a fresh fetch after every deploy.
+const BUILD_ID = Date.now().toString(36);
+function servePage(file) {
+  return (req, res) => {
+    const html = fs.readFileSync(path.join(__dirname, 'public', file), 'utf8')
+      .replace(/(src|href)="(app\.js|style\.css)"/g, `$1="$2?v=${BUILD_ID}"`);
+    res.set('Cache-Control', 'no-cache').type('html').send(html);
+  };
+}
+app.get(['/', '/index.html'], servePage('index.html'));
+app.get('/login.html', servePage('login.html'));
+app.get('/setup.html', servePage('setup.html'));
+
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders(res, filePath) {
     if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
