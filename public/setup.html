@@ -162,14 +162,14 @@
 </div>
 
 <script>
-  const token = sessionStorage.getItem('mecros_token');
+  const token = localStorage.getItem('mecros_token');
   if (!token) { window.location.href = '/login.html'; }
   else {
     fetch('/api/profile', { headers: { Authorization: 'Bearer ' + token } })
       .then(r => r.json())
       .then(p => {
         if (p) {
-          sessionStorage.setItem('mecros_has_profile', '1');
+          localStorage.setItem('mecros_has_profile', '1');
           window.location.href = '/';
         } else {
           document.body.style.visibility = 'visible';
@@ -249,7 +249,7 @@
       });
       const data = await res.json();
       if (!res.ok) return showError(data.error || 'Failed to save profile.');
-      sessionStorage.setItem('mecros_has_profile', '1');
+      localStorage.setItem('mecros_has_profile', '1');
       window.location.href = '/';
     } catch {
       showError('Couldn’t reach the server.');
