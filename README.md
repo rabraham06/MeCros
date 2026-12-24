@@ -17,7 +17,7 @@ MeCros is a personal fitness tracker built from scratch. Users can log workouts,
 - Workout logging with set tracking
 - Dynamic personal records from workout history
 - Daily macro & fiber goal tracking
-- AI meal analyzer via Claude API
+- AI meal analyzer via Google Gemini API
 - Mifflin-St Jeor BMR goal calculation
 - Per-user custom exercise library
 - EST timezone-aware daily resets
@@ -32,7 +32,7 @@ MeCros is a personal fitness tracker built from scratch. Users can log workouts,
 | Backend | Node.js · Express |
 | Database | SQLite · better-sqlite3 |
 | Frontend | Vanilla JS · HTML · CSS |
-| AI | Anthropic Claude API |
+| AI | Google Gemini API |
 | Auth | bcrypt · JWT tokens |
 | Hosting | Railway · Cloudflare DNS |
 
@@ -42,7 +42,7 @@ MeCros is a personal fitness tracker built from scratch. Users can log workouts,
 
 ### Prerequisites
 - Node.js 18+
-- An [Anthropic API key](https://console.anthropic.com)
+- A [Gemini API key](https://aistudio.google.com/apikey)
 
 ### Installation
 
@@ -54,7 +54,7 @@ npm install
 
 Deployment
 
-MeCros is deployed on Railway with a persistent volume mounted at /var/data/gymtracker.db. Set DB_PATH=/var/data/gymtracker.db and ANTHROPIC_API_KEY in your Railway environment variables.
+MeCros is deployed on Railway with a persistent volume mounted at /var/data/gymtracker.db. Set DB_PATH=/var/data/gymtracker.db and GEMINI_API_KEY in your Railway environment variables.
 
 DNS is managed through Cloudflare with a CNAME pointing to the Railway deployment. Static assets are served with Cache-Control: no-cache to prevent Cloudflare from serving stale JS/CSS.
 
