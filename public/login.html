@@ -153,7 +153,7 @@
 
 <script>
   // Redirect if already logged in
-  if (sessionStorage.getItem('mecros_token')) {
+  if (localStorage.getItem('mecros_token')) {
     window.location.href = '/';
   }
 
@@ -191,8 +191,8 @@
       });
       const data = await res.json();
       if (!res.ok) return showError(data.error || 'Login failed.');
-      sessionStorage.setItem('mecros_token',    data.token);
-      sessionStorage.setItem('mecros_username', data.username);
+      localStorage.setItem('mecros_token',    data.token);
+      localStorage.setItem('mecros_username', data.username);
       window.location.href = '/';
     } catch {
       showError('Couldn’t reach the server.');
@@ -216,8 +216,8 @@
       });
       const data = await res.json();
       if (!res.ok) return showError(data.error || 'Registration failed.');
-      sessionStorage.setItem('mecros_token',    data.token);
-      sessionStorage.setItem('mecros_username', data.username);
+      localStorage.setItem('mecros_token',    data.token);
+      localStorage.setItem('mecros_username', data.username);
       window.location.href = '/setup.html';
     } catch {
       showError('Couldn’t reach the server.');
