@@ -612,27 +612,6 @@ select.input option { background: var(--field); color: var(--ink); }
 }
 .inset h2 { margin-bottom: 12px; }
 
-.quick-add {
-  background: var(--field);
-  border: 1px dashed var(--rule-2);
-  border-radius: 4px;
-  padding: 16px 18px 18px;
-  margin-bottom: 30px;
-}
-.meal-analyzer__header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
-.meal-analyzer__title { font-family: var(--display); font-weight: 700; font-size: 1.3rem; }
-.meal-analyzer__hint { font-family: var(--hand); color: var(--ink-2); }
-.meal-analyzer__input-row { display: flex; gap: 8px; }
-.meal-analyzer__input-row .input { flex: 1; }
-.meal-analysis-result { margin-top: 14px; overflow-x: auto; }
-
-.analysis-table { width: 100%; border-collapse: collapse; font-size: .87rem; margin-bottom: 12px; }
-.analysis-table th,
-.analysis-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--rule); }
-.analysis-table th { font-weight: 500; color: var(--ink-2); border-bottom: 1.5px solid var(--ink); }
-.analysis-table tfoot td { border-top: 1.5px solid var(--ink); border-bottom: none; }
-.analysis-actions { display: flex; gap: 8px; }
-
 .meal-card { margin-bottom: 30px; }
 .meal-card__header {
   display: flex;
@@ -818,7 +797,6 @@ canvas { max-width: 100%; display: block; }
 @media (max-width: 480px) {
   .food-row { flex-wrap: wrap; }
   .food-row__macros { order: 3; flex-basis: 100%; text-align: left; padding: 0; }
-  .meal-analyzer__input-row { flex-direction: column; }
   .pr-row { grid-template-columns: 96px minmax(0, 1fr); }
   .pr-row__weight { font-size: 2.1rem; }
   .food-result-item { flex-wrap: wrap; }
