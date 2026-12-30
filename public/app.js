@@ -512,9 +512,6 @@ async function loadMeals() {
     const meals = await get('/api/meals?date=' + dateInput.value);
     currentMeals = meals || [];
 
-    document.getElementById('meal-analyzer').classList.toggle('hidden', meals.length === 0);
-
-
     const totals = meals.reduce((acc, m) => ({
       calories: acc.calories + (m.macros.calories || 0),
       protein:  acc.protein  + (m.macros.protein  || 0),
@@ -882,100 +879,6 @@ async function loadMeals() {
     loadMeals();
   }
 
-  // ── AI Meal Analyzer ───────────────────────────────────────────────────────
-  async function analyzeMeal() {
-    const input = document.getElementById('meal-description');
-    const desc = input.value.trim();
-    if (!desc) return toast('Describe a meal first', 'error');
-    const btn = document.getElementById('analyze-btn');
-    btn.textContent = 'Analyzing…';
-    btn.disabled = true;
-    const resultEl = document.getElementById('meal-analysis-result');
-    resultEl.classList.add('hidden');
-    try {
-      const data = await post('/api/nutrition/analyze', { description: desc });
-      lastAnalysisData = data;
-      renderMealAnalysis(data, desc);
-    } catch (err) {
-      toast(apiErrorMessage(err, 'Couldn’t read that meal, try rewording it'), 'error');
-    } finally {
-      btn.textContent = 'Estimate';
-      btn.disabled = false;
-    }
-  }
-
-  function renderMealAnalysis(data, desc) {
-    const el = document.getElementById('meal-analysis-result');
-    const rows = data.items.map(item => {
-      const qty = Math.max(1, Math.round(item.qty) || 1);
-      return `
-      <tr>
-        <td>${esc(item.name)}${qty > 1 ? ` <span class="text-muted">${qty}×</span>` : ''}</td>
-        <td>${Math.round(item.calories * qty)}</td>
-        <td>${(item.protein * qty).toFixed(1)}g</td>
-        <td>${(item.carbs * qty).toFixed(1)}g</td>
-        <td>${(item.fat * qty).toFixed(1)}g</td>
-        <td>${((item.fiber || 0) * qty).toFixed(1)}g</td>
-      </tr>`;
-    }).join('');
-
-    el.innerHTML = `
-      <table class="analysis-table">
-        <thead>
-          <tr><th>Item</th><th>Calories</th><th>Protein</th><th>Carbs</th><th>Fat</th><th>Fiber</th></tr>
-        </thead>
-        <tbody>${rows}</tbody>
-        <tfoot>
-          <tr>
-            <td><strong>Total</strong></td>
-            <td><strong>${Math.round(data.total.calories)}</strong></td>
-            <td><strong>${data.total.protein.toFixed(1)}g</strong></td>
-            <td><strong>${data.total.carbs.toFixed(1)}g</strong></td>
-            <td><strong>${data.total.fat.toFixed(1)}g</strong></td>
-            <td><strong>${(data.total.fiber || 0).toFixed(1)}g</strong></td>
-          </tr>
-        </tfoot>
-      </table>
-      <div class="analysis-actions">
-        <select id="analysis-meal-select" class="input" style="flex:1;min-width:0">
-          ${currentMeals.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}
-        </select>
-        <button type="button" class="btn btn--primary btn--sm" onclick="App.logAnalyzedMeal()">
-          Add to meal
-        </button>
-        <button type="button" class="btn btn--sm" onclick="document.getElementById('meal-analysis-result').classList.add('hidden')">
-          Dismiss
-        </button>
-      </div>`;
-    el.classList.remove('hidden');
-  }
-
-  let lastAnalysisData = null;
-
-  async function logAnalyzedMeal() {
-    const mealId = document.getElementById('analysis-meal-select')?.value;
-    if (!mealId) return toast('Select a meal to add to', 'error');
-    if (!lastAnalysisData) return;
-    for (const item of lastAnalysisData.items) {
-      const qty = Math.max(1, Math.round(item.qty) || 1);
-      const food = await post('/api/foods', {
-        name: item.name,
-        calories_per_100g: item.calories,
-        protein_per_100g:  item.protein,
-        carbs_per_100g:    item.carbs,
-        fat_per_100g:      item.fat,
-        fiber_per_100g:    item.fiber || 0,
-      });
-      await post(`/api/meals/${mealId}/foods`, { food_id: food.id, amount_g: 100 * qty, qty });
-    }
-    toast('Added to meal');
-    document.getElementById('meal-analysis-result').classList.add('hidden');
-    document.getElementById('meal-description').value = '';
-    lastAnalysisData = null;
-    loadMeals();
-  }
-
-
   // ── Settings ───────────────────────────────────────────────────────────────
   async function loadSettings() {
     const profile = await get('/api/profile');
@@ -1275,7 +1178,6 @@ async function loadMeals() {
     openAddFoodToMeal, hideAddFoodToMeal,
     searchFoods, addFoodToMeal, incrementMealFood, decrementMealFood, deleteMealFood,
     estimateMacros, saveAiEstimate, discardAiEstimate,
-    analyzeMeal, logAnalyzedMeal,
     loadSettings, saveSettings, settingsToggle, updateSettingsTargets,
     switchTab, setTheme, setPendingTheme, toggleThemeMenu,
   };
