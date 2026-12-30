@@ -202,20 +202,6 @@
           <div id="nutrition-summary" class="day-total"></div>
           <div id="nutrition-targets" class="targets hidden"></div>
 
-          <div class="quick-add hidden" id="meal-analyzer">
-            <div class="meal-analyzer__header">
-              <span class="meal-analyzer__title">Rough estimate</span>
-              <span class="meal-analyzer__hint">just write what you ate</span>
-            </div>
-            <div class="meal-analyzer__input-row">
-              <input id="meal-description" class="input" type="text"
-                     placeholder="2 eggs, buttered toast, coffee"
-                     aria-label="Describe your meal"
-                     onkeydown="if(event.key==='Enter') App.analyzeMeal()" />
-              <button type="button" class="btn btn--primary" id="analyze-btn" onclick="App.analyzeMeal()">Estimate</button>
-            </div>
-            <div id="meal-analysis-result" class="meal-analysis-result hidden"></div>
-          </div>
         </aside>
 
         <div class="food-main">
