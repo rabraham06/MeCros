@@ -721,7 +721,7 @@ async function loadMeals() {
     document.getElementById('meal-name').value = '';
     document.getElementById('meal-name-count').textContent = '0/50';
     document.getElementById('meal-name-count').classList.remove('full');
-    document.getElementById('meal-name').focus();
+    hideAddMeal();
     toast('Meal created');
     loadMeals();
   }
