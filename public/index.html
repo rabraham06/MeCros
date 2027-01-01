@@ -323,9 +323,8 @@
 
   </main>
 
-  <footer class="sign">made by rohan · 2026</footer>
+  <footer class="sign">made by rohan · <span id="year"></span></footer>
 </div>
-
 <!-- ── CONFIRM MODAL ──────────────────────────────────────────────────── -->
 <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
   <div class="modal-box modal-box--sm">
@@ -369,5 +368,8 @@
 </div>
 
 <script src="app.js"></script>
+<script>
+  document.getElementById("year").textContent = new Date().getFullYear();
+</script>
 </body>
 </html>
