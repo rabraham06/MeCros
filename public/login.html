@@ -148,10 +148,13 @@
     </figure>
   </main>
 
-  <footer class="sign">made by rohan · 2026</footer>
+  <footer class="sign">made by rohan · <span id="year"></span></footer>
 </div>
 
 <script>
+  const currentYear = new Date().getFullYear();
+  document.getElementById("year").textContent = currentYear;
+
   // Redirect if already logged in
   if (localStorage.getItem('mecros_token')) {
     window.location.href = '/';
